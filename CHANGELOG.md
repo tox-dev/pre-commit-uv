@@ -2,6 +2,26 @@
 
 <!-- towncrier release notes start -->
 
+<a name="release-4-4-4"></a>
+
+## 4.4.4 (2026-12-06)
+
+<a name="release-4-4-4-fixed"></a>
+
+### Fixed
+
+- Accept hook environments built on a pre-release Python (such as `3.15.0rc1`): the health check compared uv's
+  `version_info` with a version that dropped the pre-release tag, so pre-commit stopped with "expected environment for
+  python to be healthy immediately after install" ([#240](https://github.com/tox-dev/pre-commit-uv/pull/240)) by
+  [@vinilpolepalli](https://github.com/vinilpolepalli) and [@gaborbernat](https://github.com/gaborbernat).
+
+<a name="release-4-4-4-performance"></a>
+
+### Performance
+
+- Reduce Python startup time and memory use when pre-commit-uv is installed on Python 3.15
+  ([#228](https://github.com/tox-dev/pre-commit-uv/pull/228)) by [@gaborbernat](https://github.com/gaborbernat).
+
 <a name="release-4-4-3"></a>
 
 ## 4.4.3 (2026-11-18)
