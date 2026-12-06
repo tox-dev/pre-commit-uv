@@ -165,7 +165,8 @@ def _health_check(prefix: Prefix, version: str) -> str | None:
 def _version_info(exe: str) -> str:
     from pre_commit.util import CalledProcessError, cmd_output  # ruff:ignore[import-outside-top-level] loaded only when pre-commit runs, keeping startup cheap
 
-    prog = 'import sys;print(".".join(str(p) for p in sys.version_info[0:3]))'
+    # the same string uv writes as version_info: pre-releases keep their tag (3.15.0rc1), a local build loses its "+"
+    prog = 'import platform;print(platform.python_version().rstrip("+"))'
     try:
         return cmd_output(exe, "-S", "-c", prog)[1].strip()
     except CalledProcessError:

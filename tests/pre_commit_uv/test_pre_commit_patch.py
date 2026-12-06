@@ -225,6 +225,27 @@ def test_health_check_full_version_passes(tmp_path: Path) -> None:
     assert python.health_check(prefix, _VERSION) is None
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the stand-in interpreter is a shebang script")
+@pytest.mark.usefixtures("patched_pre_commit")
+def test_health_check_pre_release_version_passes(tmp_path: Path) -> None:
+    # uv writes platform.python_version() for an interpreter it does not manage, so a pre-release keeps its tag
+    prefix = _make_env(tmp_path, "version_info = 3.16.0a2\n")
+    python_exe = tmp_path / python.bin_dir(str(tmp_path / f"py_env-{_VERSION}")) / "python"
+    python_exe.unlink()
+    pre_release = sys.version.replace(sys.version.split()[0], "3.16.0a2", 1)
+    python_exe.write_text(
+        dedent(f"""\
+        #!{sys.executable}
+        import sys
+        sys.version, sys.version_info = {pre_release!r}, (3, 16, 0, "alpha", 2)
+        exec(sys.argv[-1])
+        """)
+    )
+    python_exe.chmod(0o755)
+
+    assert python.health_check(prefix, _VERSION) is None
+
+
 @pytest.mark.usefixtures("patched_pre_commit")
 def test_health_check_no_base_executable_passes(tmp_path: Path) -> None:
     prefix = _make_env(tmp_path, f"version_info = {_MAJOR_MINOR}\n")
