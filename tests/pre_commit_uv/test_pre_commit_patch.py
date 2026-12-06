@@ -3,20 +3,19 @@ from __future__ import annotations
 import sys
 from importlib import reload
 from importlib.metadata import version
+from pathlib import Path
 from shutil import which
 from subprocess import check_call, check_output
 from textwrap import dedent
-from typing import TYPE_CHECKING, Final
+from typing import Final
 
 import pytest
 from pre_commit import main
 from pre_commit.languages import python
 from pre_commit.prefix import Prefix
+from uv import find_uv_bin
 
 from pre_commit_uv._pre_commit_patch import patch
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 _PRECOMMIT_FILE: Final[str] = ".pre-commit-config.yaml"
 _UV_VERSION: Final[str] = version("uv")
@@ -99,6 +98,21 @@ def test_install_seeds_pip(git_repo: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert env_dirs, "expected at least one hook environment"
     result = check_output([str(next((env_dirs[0] / "bin").glob("python*"))), "-c", "import pip"], encoding="utf-8")
     assert not result
+
+
+def test_install_into_hook_env_when_uv_python_is_a_path(git_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    other = git_repo / "other"
+    check_call([find_uv_bin(), "venv", "--python", sys.executable, str(other)])
+    monkeypatch.setenv("UV_PYTHON", str(Path(python.bin_dir(str(other))) / python.win_exe("python")))
+    monkeypatch.setenv("FORCE_PRE_COMMIT_UV_PATCH", "1")
+
+    patch()
+    main.main(["install-hooks", "-c", str(git_repo / _PRECOMMIT_FILE)])
+
+    env_dirs = list((git_repo / "store").rglob("py_env-*"))
+    assert len(env_dirs) == 1
+    assert (Path(python.bin_dir(str(env_dirs[0]))) / python.win_exe("pyproject-fmt")).exists()
+    assert not (Path(python.bin_dir(str(other))) / python.win_exe("pyproject-fmt")).exists()
 
 
 _TEST_INSTALL_WITH_UV_CONFIG_CASES: Final[list[tuple[str, str]]] = [
