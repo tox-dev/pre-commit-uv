@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import platform
 import sys
 from importlib import reload
 from importlib.metadata import version
@@ -23,7 +24,7 @@ _UV_VERSION: Final[str] = version("uv")
 _PRE_COMMIT_UV_VERSION: Final[str] = version("pre-commit-uv")
 _VERSION: Final[str] = "default"
 _MAJOR_MINOR: Final[str] = f"{sys.version_info[0]}.{sys.version_info[1]}"
-_FULL_VERSION: Final[str] = ".".join(str(p) for p in sys.version_info[0:3])
+_FULL_VERSION: Final[str] = platform.python_version().rstrip("+")
 _WRONG_VERSION: Final[str] = f"{sys.version_info[0]}.{sys.version_info[1] + 1}"
 
 
@@ -227,23 +228,45 @@ def test_health_check_full_version_passes(tmp_path: Path) -> None:
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the stand-in interpreter is a shebang script")
 @pytest.mark.usefixtures("patched_pre_commit")
-def test_health_check_pre_release_version_passes(tmp_path: Path) -> None:
-    # uv writes platform.python_version() for an interpreter it does not manage, so a pre-release keeps its tag
-    prefix = _make_env(tmp_path, "version_info = 3.16.0a2\n")
+@pytest.mark.parametrize(
+    ("written", "reported"),
+    [
+        # uv writes platform.python_version() for an interpreter it does not manage, so a pre-release keeps its tag
+        pytest.param("3.16.0a2", "3.16.0a2", id="pre-release"),
+        # and a local build loses the "+" that marks it
+        pytest.param("3.16.0", "3.16.0+", id="local-build"),
+    ],
+)
+def test_health_check_interpreter_version_passes(tmp_path: Path, written: str, reported: str) -> None:
+    assert python.health_check(_make_env_reporting(tmp_path, written, reported), _VERSION) is None
+
+
+def _make_env_reporting(tmp_path: Path, written: str, reported: str) -> Prefix:
+    prefix = _make_env(tmp_path, f"version_info = {written}\n")
     python_exe = tmp_path / python.bin_dir(str(tmp_path / f"py_env-{_VERSION}")) / "python"
     python_exe.unlink()
-    pre_release = sys.version.replace(sys.version.split()[0], "3.16.0a2", 1)
     python_exe.write_text(
         dedent(f"""\
         #!{sys.executable}
         import sys
-        sys.version, sys.version_info = {pre_release!r}, (3, 16, 0, "alpha", 2)
+        sys.version = {sys.version.replace(sys.version.split()[0], reported, 1)!r}
         exec(sys.argv[-1])
         """)
     )
     python_exe.chmod(0o755)
+    return prefix
 
-    assert python.health_check(prefix, _VERSION) is None
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the stand-in interpreter is a shebang script")
+@pytest.mark.usefixtures("patched_pre_commit")
+def test_health_check_other_pre_release_fails(tmp_path: Path) -> None:
+    result = python.health_check(_make_env_reporting(tmp_path, "3.16.0a1", "3.16.0a2"), _VERSION)
+
+    assert result == (
+        "virtualenv python version did not match created version:\n"
+        "- actual version: 3.16.0a2\n"
+        "- expected version: 3.16.0a1\n"
+    )
 
 
 @pytest.mark.usefixtures("patched_pre_commit")
