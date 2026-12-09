@@ -2,6 +2,19 @@
 
 <!-- towncrier release notes start -->
 
+<a name="release-4-4-5"></a>
+
+## 4.4.5 (2026-12-09)
+
+<a name="release-4-4-5-fixed"></a>
+
+### Fixed
+
+- Install hook packages into the hook environment when `UV_PYTHON` points to an interpreter or `UV_SYSTEM_PYTHON` is
+  set; `uv pip install` used to install into that interpreter or the system Python instead
+  ([#239](https://github.com/tox-dev/pre-commit-uv/pull/239)) by [@vinilpolepalli](https://github.com/vinilpolepalli)
+  and [@gaborbernat](https://github.com/gaborbernat).
+
 <a name="release-4-4-4"></a>
 
 ## 4.4.4 (2026-12-06)
