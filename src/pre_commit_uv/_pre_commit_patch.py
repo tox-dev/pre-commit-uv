@@ -74,7 +74,7 @@ def _new_main(argv: Sequence[str] | None = None) -> int:
 
         from pre_commit.git import get_root  # ruff:ignore[import-outside-top-level] loaded only when pre-commit runs, keeping startup cheap
         from pre_commit.lang_base import environment_dir, setup_cmd  # ruff:ignore[import-outside-top-level] loaded only when pre-commit runs, keeping startup cheap
-        from pre_commit.util import cmd_output_b  # ruff:ignore[import-outside-top-level] loaded only when pre-commit runs, keeping startup cheap
+        from pre_commit.util import cmd_output_b, win_exe  # ruff:ignore[import-outside-top-level] loaded only when pre-commit runs, keeping startup cheap
 
         project_root_dir = get_root()
 
@@ -82,13 +82,14 @@ def _new_main(argv: Sequence[str] | None = None) -> int:
         logger.info("Using pre-commit with uv %s via pre-commit-uv %s", uv_version(), self_version())
         uv = _uv()
         py = python.norm_version(version) or os.environ.get("UV_PYTHON", sys.executable)
+        env_dir = environment_dir(prefix, python.ENVIRONMENT_DIR, version)
         venv_cmd = [
             uv,
             "--project",
             project_root_dir,
             "venv",
             "--seed",
-            environment_dir(prefix, python.ENVIRONMENT_DIR, version),
+            env_dir,
             "-p",
             py,
         ]
@@ -103,6 +104,9 @@ def _new_main(argv: Sequence[str] | None = None) -> int:
                     project_root_dir,
                     "pip",
                     "install",
+                    # name the hook environment explicitly, so UV_PYTHON or UV_SYSTEM_PYTHON cannot redirect the install
+                    "--python",
+                    prefix.path(python.bin_dir(env_dir), win_exe("python")),
                     ".",
                     *additional_dependencies,
                 ),
