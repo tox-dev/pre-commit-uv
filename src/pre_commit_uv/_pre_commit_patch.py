@@ -24,6 +24,28 @@ if TYPE_CHECKING:
 
 
 _ORIGINAL_MAIN = None
+_PRE_COMMIT_MODULES = frozenset({"pre_commit", "pre_commit.__main__"})
+
+
+def _module_from_orig_argv(orig_argv: Sequence[str]) -> str | None:
+    args = iter(orig_argv[1:])
+    for arg in args:
+        if arg in {"-", "--"} or not arg.startswith("-"):
+            return None
+        if arg.startswith("--"):
+            if arg == "--check-hash-based-pycs":
+                next(args, None)
+            continue
+        for i, flag in enumerate(arg[1:], start=1):
+            if flag == "m":
+                return arg[i + 1 :] if i + 1 < len(arg) else next(args, None)
+            if flag == "c":
+                return None
+            if flag in {"W", "X"}:
+                if i + 1 == len(arg):
+                    next(args, None)
+                break
+    return None
 
 
 def patch() -> None:
@@ -48,15 +70,21 @@ def _is_calling_pre_commit() -> bool:
         return True
     if not sys.argv or not sys.argv[0]:
         return False
-    # case when pre-commit is called via python -m pre_commit
-    if sys.argv[0] == "-m" and "-m" in sys.orig_argv and "pre_commit" in sys.orig_argv:
-        return True
-    calling = sys.argv[1] if sys.argv[0] == sys.executable and len(sys.argv) >= 1 else sys.argv[0]
+    # case when pre-commit is called via python -m pre_commit (including git hooks using -mpre_commit)
+    if sys.argv[0] == "-m":
+        return _module_from_orig_argv(sys.orig_argv) in _PRE_COMMIT_MODULES
+    is_win32 = sys.platform == "win32"
+    first_is_exe = (
+        sys.argv[0].replace("/", "\\").lower() == sys.executable.replace("/", "\\").lower()
+        if is_win32
+        else sys.argv[0] == sys.executable
+    )
+    calling = sys.argv[1] if first_is_exe and len(sys.argv) > 1 else sys.argv[0]
     # case when pre-commit is called directly
-    if os.path.split(calling)[1] == f"pre-commit{'.exe' if sys.platform == 'win32' else ''}":
-        return True
-    # case when pre-commit is called due to a git commit
-    return "-m" in sys.argv and "hook-impl" in sys.argv
+    exe = os.path.split(calling)[1]
+    if is_win32:
+        return exe.lower() in {"pre-commit", "pre-commit.exe", "pre-commit-script.py"}
+    return exe == "pre-commit"
 
 
 def _new_main(argv: Sequence[str] | None = None) -> int:
