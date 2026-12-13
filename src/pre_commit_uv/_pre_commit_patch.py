@@ -13,8 +13,8 @@ import sys
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
-    from typing import Protocol
+    from collections.abc import Callable, Iterator, Sequence
+    from typing import Final, Protocol
 
     from pre_commit.prefix import Prefix
 
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 
 _ORIGINAL_MAIN = None
-_PRE_COMMIT_MODULES = frozenset({"pre_commit", "pre_commit.__main__"})
+_PRE_COMMIT_MODULES: Final[frozenset[str]] = frozenset({"pre_commit", "pre_commit.__main__"})
 
 
 def patch() -> None:
@@ -75,16 +75,23 @@ def _module_from_orig_argv(orig_argv: Sequence[str]) -> str | None:
             if arg == "--check-hash-based-pycs":
                 next(args, None)
             continue
-        for i, flag in enumerate(arg[1:], start=1):
-            if flag == "m":
-                return arg[i + 1 :] if i + 1 < len(arg) else next(args, None)
-            if flag == "c":
-                return None
-            if flag in {"W", "X"}:
-                if i + 1 == len(arg):
-                    next(args, None)
-                break
+        matched, module = _module_from_short_option(arg, args)
+        if matched:
+            return module
     return None
+
+
+def _module_from_short_option(arg: str, args: Iterator[str]) -> tuple[bool, str | None]:
+    for idx, flag in enumerate(arg[1:], start=1):
+        if flag == "m":
+            return True, arg[idx + 1 :] if idx + 1 < len(arg) else next(args, None)
+        if flag == "c":
+            return True, None
+        if flag in {"W", "X"}:
+            if idx + 1 == len(arg):
+                next(args, None)
+            break
+    return False, None
 
 
 def _new_main(argv: Sequence[str] | None = None) -> int:
