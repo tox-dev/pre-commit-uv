@@ -27,27 +27,6 @@ _ORIGINAL_MAIN = None
 _PRE_COMMIT_MODULES = frozenset({"pre_commit", "pre_commit.__main__"})
 
 
-def _module_from_orig_argv(orig_argv: Sequence[str]) -> str | None:
-    args = iter(orig_argv[1:])
-    for arg in args:
-        if arg in {"-", "--"} or not arg.startswith("-"):
-            return None
-        if arg.startswith("--"):
-            if arg == "--check-hash-based-pycs":
-                next(args, None)
-            continue
-        for i, flag in enumerate(arg[1:], start=1):
-            if flag == "m":
-                return arg[i + 1 :] if i + 1 < len(arg) else next(args, None)
-            if flag == "c":
-                return None
-            if flag in {"W", "X"}:
-                if i + 1 == len(arg):
-                    next(args, None)
-                break
-    return None
-
-
 def patch() -> None:
     global _ORIGINAL_MAIN
     if _ORIGINAL_MAIN is not None:  # already patched, nothing more to do
@@ -85,6 +64,27 @@ def _is_calling_pre_commit() -> bool:
     if is_win32:
         return exe.lower() in {"pre-commit", "pre-commit.exe", "pre-commit-script.py"}
     return exe == "pre-commit"
+
+
+def _module_from_orig_argv(orig_argv: Sequence[str]) -> str | None:
+    args = iter(orig_argv[1:])
+    for arg in args:
+        if arg in {"-", "--"} or not arg.startswith("-"):
+            return None
+        if arg.startswith("--"):
+            if arg == "--check-hash-based-pycs":
+                next(args, None)
+            continue
+        for i, flag in enumerate(arg[1:], start=1):
+            if flag == "m":
+                return arg[i + 1 :] if i + 1 < len(arg) else next(args, None)
+            if flag == "c":
+                return None
+            if flag in {"W", "X"}:
+                if i + 1 == len(arg):
+                    next(args, None)
+                break
+    return None
 
 
 def _new_main(argv: Sequence[str] | None = None) -> int:
