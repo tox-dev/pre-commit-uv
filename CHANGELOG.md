@@ -2,6 +2,19 @@
 
 <!-- towncrier release notes start -->
 
+<a name="release-4-4-6"></a>
+
+## 4.4.6 (2026-12-14)
+
+<a name="release-4-4-6-fixed"></a>
+
+### Fixed
+
+- Use uv for `python -mpre_commit` and Windows launchers such as `pre-commit.EXE`. Skip unrelated commands such as
+  `pytest -m hook-impl` and avoid an `IndexError` when Python receives only its executable path
+  ([#245](https://github.com/tox-dev/pre-commit-uv/pull/245)) by [@cosmoh8sgrass](https://github.com/cosmoh8sgrass) and
+  [@gaborbernat](https://github.com/gaborbernat).
+
 <a name="release-4-4-5"></a>
 
 ## 4.4.5 (2026-12-09)
