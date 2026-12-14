@@ -54,6 +54,6 @@ Summary
 Once installed, `pre-commit-uv` uses uv by default. Set `DISABLE_PRE_COMMIT_UV_PATCH` to use pre-commit's normal
 installation path instead.
 
-The patch loads when the process appears to be running pre-commit. If detection misses a call, set
-`FORCE_PRE_COMMIT_UV_PATCH` and report the value of `sys.argv` in an issue. `DISABLE_PRE_COMMIT_UV_PATCH` takes
-precedence when both variables are set.
+The patch loads for the `pre-commit` launcher and for `python -m pre_commit`, including `python -mpre_commit`. If
+detection misses a call, set `FORCE_PRE_COMMIT_UV_PATCH` and report the value of `sys.argv` in an issue.
+`DISABLE_PRE_COMMIT_UV_PATCH` takes precedence when both variables are set.

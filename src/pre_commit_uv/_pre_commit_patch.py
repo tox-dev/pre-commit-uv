@@ -13,8 +13,8 @@ import sys
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Sequence
-    from typing import Final, Protocol
+    from collections.abc import Callable, Sequence
+    from typing import Protocol
 
     from pre_commit.prefix import Prefix
 
@@ -24,7 +24,6 @@ if TYPE_CHECKING:
 
 
 _ORIGINAL_MAIN = None
-_PRE_COMMIT_MODULES: Final[frozenset[str]] = frozenset({"pre_commit", "pre_commit.__main__"})
 
 
 def patch() -> None:
@@ -49,49 +48,17 @@ def _is_calling_pre_commit() -> bool:
         return True
     if not sys.argv or not sys.argv[0]:
         return False
-    # case when pre-commit is called via python -m pre_commit (including git hooks using -mpre_commit)
     if sys.argv[0] == "-m":
-        return _module_from_orig_argv(sys.orig_argv) in _PRE_COMMIT_MODULES
-    is_win32 = sys.platform == "win32"
-    first_is_exe = (
-        sys.argv[0].replace("/", "\\").lower() == sys.executable.replace("/", "\\").lower()
-        if is_win32
-        else sys.argv[0] == sys.executable
-    )
-    calling = sys.argv[1] if first_is_exe and len(sys.argv) > 1 else sys.argv[0]
-    # case when pre-commit is called directly
-    exe = os.path.split(calling)[1]
-    if is_win32:
-        return exe.lower() in {"pre-commit", "pre-commit.exe", "pre-commit-script.py"}
-    return exe == "pre-commit"
-
-
-def _module_from_orig_argv(orig_argv: Sequence[str]) -> str | None:
-    args = iter(orig_argv[1:])
-    for arg in args:
-        if arg in {"-", "--"} or not arg.startswith("-"):
-            return None
-        if arg.startswith("--"):
-            if arg == "--check-hash-based-pycs":
-                next(args, None)
-            continue
-        matched, module = _module_from_short_option(arg, args)
-        if matched:
-            return module
-    return None
-
-
-def _module_from_short_option(arg: str, args: Iterator[str]) -> tuple[bool, str | None]:
-    for idx, flag in enumerate(arg[1:], start=1):
-        if flag == "m":
-            return True, arg[idx + 1 :] if idx + 1 < len(arg) else next(args, None)
-        if flag == "c":
-            return True, None
-        if flag in {"W", "X"}:
-            if idx + 1 == len(arg):
-                next(args, None)
-            break
-    return False, None
+        # At startup Python replaces the module name with "-m" and keeps its arguments intact.
+        target = sys.orig_argv[-len(sys.argv)]
+        return (target.partition("m")[2] if target.startswith("-") else target) in {"pre_commit", "pre_commit.__main__"}
+    calling = sys.argv[0]
+    if len(sys.argv) > 1 and os.path.normcase(calling) == os.path.normcase(sys.executable):
+        calling = sys.argv[1]
+    name = os.path.split(calling)[1]
+    if sys.platform == "win32":
+        return name.lower() in {"pre-commit", "pre-commit.exe", "pre-commit-script.py"}
+    return name == "pre-commit"
 
 
 def _new_main(argv: Sequence[str] | None = None) -> int:

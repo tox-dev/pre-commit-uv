@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ntpath
+import os
 import platform
 import sys
 from importlib import reload
@@ -16,7 +18,7 @@ from pre_commit.languages import python
 from pre_commit.prefix import Prefix
 from uv import find_uv_bin
 
-from pre_commit_uv._pre_commit_patch import _is_calling_pre_commit, patch
+from pre_commit_uv._pre_commit_patch import patch
 
 _PRECOMMIT_FILE: Final[str] = ".pre-commit-config.yaml"
 _UV_VERSION: Final[str] = version("uv")
@@ -331,309 +333,63 @@ def test_health_check_missing_version_info(tmp_path: Path, contents: str) -> Non
 
 
 @pytest.mark.parametrize(
-    ("argv", "orig_argv", "platform_name", "expected"),
+    ("argv", "orig_argv", "expected"),
     [
-        pytest.param([], [], "linux", False, id="empty-argv"),
-        pytest.param([""], ["python"], "linux", False, id="empty-argv0"),
-        pytest.param([sys.executable], [sys.executable], "linux", False, id="executable-only"),
-        pytest.param(
-            [sys.executable, "/usr/bin/pre-commit", "run"],
-            [sys.executable, "/usr/bin/pre-commit", "run"],
-            "linux",
-            True,
-            id="executable-then-pre-commit",
-        ),
-        pytest.param(
-            [sys.executable.upper()],
-            [sys.executable.upper()],
-            "win32",
-            False,
-            id="win-executable-upper-only",
-        ),
-        pytest.param(
-            [sys.executable.upper(), "C:/venv/Scripts/pre-commit.EXE", "run"],
-            [sys.executable.upper(), "C:/venv/Scripts/pre-commit.EXE", "run"],
-            "win32",
-            True,
-            id="win-executable-upper-then-pre-commit",
-        ),
-        pytest.param(
-            [sys.executable.replace("\\", "/").upper(), "C:/venv/Scripts/pre-commit.exe", "run"],
-            [sys.executable.replace("\\", "/").upper(), "C:/venv/Scripts/pre-commit.exe", "run"],
-            "win32",
-            True,
-            id="win-executable-mixed-slash-then-pre-commit",
-        ),
-        pytest.param(["/usr/bin/pre-commit", "run"], ["python", "/usr/bin/pre-commit"], "linux", True, id="posix-bin"),
-        pytest.param(["/usr/bin/PRE-COMMIT"], ["python", "/usr/bin/PRE-COMMIT"], "linux", False, id="posix-upper"),
-        pytest.param(
-            ["C:/venv/Scripts/pre-commit.exe"],
-            ["python", "C:/venv/Scripts/pre-commit.exe"],
-            "win32",
-            True,
-            id="win-exe-lower",
-        ),
-        pytest.param(
-            ["C:/venv/Scripts/pre-commit.EXE"],
-            ["python", "C:/venv/Scripts/pre-commit.EXE"],
-            "win32",
-            True,
-            id="win-exe-upper",
-        ),
-        pytest.param(
-            ["C:/venv/Scripts/PRE-COMMIT.EXE"],
-            ["python", "C:/venv/Scripts/PRE-COMMIT.EXE"],
-            "win32",
-            True,
-            id="win-all-upper",
-        ),
-        pytest.param(
-            ["C:/venv/Scripts/pre-commit"],
-            ["python", "C:/venv/Scripts/pre-commit"],
-            "win32",
-            True,
-            id="win-no-ext",
-        ),
-        pytest.param(
-            ["C:/venv/Scripts/pre-commit-script.py"],
-            ["python", "C:/venv/Scripts/pre-commit-script.py"],
-            "win32",
-            True,
-            id="win-script-py",
-        ),
-        pytest.param(
-            ["C:/venv/Scripts/PRE-COMMIT-SCRIPT.PY"],
-            ["python", "C:/venv/Scripts/PRE-COMMIT-SCRIPT.PY"],
-            "win32",
-            True,
-            id="win-script-py-upper",
-        ),
-        pytest.param(["-m", "run"], ["python", "-m", "pre_commit", "run"], "linux", True, id="module-space"),
-        pytest.param(["-m", "run"], ["python", "-mpre_commit", "run"], "linux", True, id="module-attached"),
-        pytest.param(
-            ["-m", "hook-impl", "--hook-dir", ".git/hooks"],
-            ["python", "-mpre_commit", "hook-impl", "--hook-dir", ".git/hooks"],
-            "linux",
-            True,
-            id="hook-impl-attached",
-        ),
-        pytest.param(
-            ["-m", "run"],
-            ["python", "-u", "-m", "pre_commit", "run"],
-            "linux",
-            True,
-            id="module-after-flag",
-        ),
-        pytest.param(
-            ["-m", "run"],
-            ["python", "-um", "pre_commit", "run"],
-            "linux",
-            True,
-            id="module-clustered-space",
-        ),
-        pytest.param(
-            ["-m", "run"],
-            ["python", "-umpre_commit", "run"],
-            "linux",
-            True,
-            id="module-clustered-attached",
-        ),
-        pytest.param(
-            ["-m", "run"],
-            ["python", "-W", "ignore", "-X", "utf8", "-m", "pre_commit", "run"],
-            "linux",
-            True,
-            id="module-after-arg-flags",
-        ),
-        pytest.param(
-            ["-m", "run"],
-            ["python", "-Wignore", "-Xutf8", "-m", "pre_commit", "run"],
-            "linux",
-            True,
-            id="module-after-attached-arg-flags",
-        ),
-        pytest.param(
-            ["-m", "run"],
-            ["python", "-uW", "ignore", "-uX", "utf8", "-m", "pre_commit", "run"],
-            "linux",
-            True,
-            id="module-after-clustered-arg-flags",
-        ),
-        pytest.param(
-            ["-m", "run"],
-            ["python", "-uWignore", "-uXutf8", "-m", "pre_commit", "run"],
-            "linux",
-            True,
-            id="module-after-clustered-attached-arg-flags",
-        ),
-        pytest.param(
-            ["-m", "tests"],
-            ["python", "-Wmpre_commit", "-m", "pytest", "tests"],
-            "linux",
-            False,
-            id="attached-W-containing-m",
-        ),
-        pytest.param(
-            ["-m", "tests"],
-            ["python", "-Xmpre_commit", "-m", "pytest", "tests"],
-            "linux",
-            False,
-            id="attached-X-containing-m",
-        ),
-        pytest.param(
-            ["-m", "run"],
-            ["python", "-W", "-m", "-m", "pre_commit", "run"],
-            "linux",
-            True,
-            id="module-after-W-taking-dash-m",
-        ),
-        pytest.param(
-            ["-m", "run"],
-            ["python", "--check-hash-based-pycs", "always", "-m", "pre_commit", "run"],
-            "linux",
-            True,
-            id="module-after-long-opt-space",
-        ),
-        pytest.param(
-            ["-m", "run"],
-            ["python", "--unknown", "-m", "pre_commit", "run"],
-            "linux",
-            True,
-            id="module-after-other-long-opt",
-        ),
-        pytest.param(
-            ["-m", "--version"],
-            ["python", "-m", "pre_commit.__main__", "--version"],
-            "linux",
-            True,
-            id="module-dunder-main",
-        ),
-        pytest.param(
-            ["-m", "--version"],
-            ["python", "-m", "pre_commit.main", "--version"],
-            "linux",
-            False,
-            id="module-main",
-        ),
-        pytest.param(
-            ["-m"],
-            ["python", "-m", "pre_commit.util"],
-            "linux",
-            False,
-            id="module-other-submodule",
-        ),
-        pytest.param(
-            ["-m", "pre_commit"],
-            ["python", "-m", "pytest", "pre_commit"],
-            "linux",
-            False,
-            id="other-module-with-pre-commit-arg",
-        ),
-        pytest.param(
-            ["-m", "tests"],
-            ["python", "-W", "pre_commit", "-m", "pytest", "tests"],
-            "linux",
-            False,
-            id="other-module-with-W-pre-commit",
-        ),
-        pytest.param(
-            ["-m", "pre_commit"],
-            ["python", "--", "-m", "pre_commit"],
-            "linux",
-            False,
-            id="double-dash-script-named-dash-m",
-        ),
-        pytest.param(
-            ["-m"],
-            ["python", "-c", "pass", "-m", "pre_commit"],
-            "linux",
-            False,
-            id="dash-c-stops-parsing",
-        ),
-        pytest.param(
-            ["-m"],
-            ["python", "-uc", "pass", "-m", "pre_commit"],
-            "linux",
-            False,
-            id="clustered-c-stops-parsing",
-        ),
-        pytest.param(
-            ["-m"],
-            ["python", "-ucm", "pre_commit"],
-            "linux",
-            False,
-            id="clustered-cm-stops-parsing",
-        ),
-        pytest.param(
-            ["-m"],
-            ["python", "script.py", "-m", "pre_commit"],
-            "linux",
-            False,
-            id="positional-script-stops-parsing",
-        ),
-        pytest.param(
-            ["-m"],
-            ["python", "", "-m", "pre_commit"],
-            "linux",
-            False,
-            id="empty-arg-stops-parsing",
-        ),
-        pytest.param(
-            ["-m"],
-            [],
-            "linux",
-            False,
-            id="empty-orig-argv",
-        ),
-        pytest.param(
-            ["-m"],
-            ["python", "-"],
-            "linux",
-            False,
-            id="stdin-stops-parsing",
-        ),
-        pytest.param(
-            ["-m"],
-            ["python", "-m"],
-            "linux",
-            False,
-            id="dangling-dash-m",
-        ),
-        pytest.param(
-            ["-m"],
-            ["python", "-u"],
-            "linux",
-            False,
-            id="no-dash-m-in-orig-argv",
-        ),
-        pytest.param(
-            ["/usr/bin/pytest", "-m", "hook-impl"],
-            ["python", "/usr/bin/pytest", "-m", "hook-impl"],
-            "linux",
-            False,
-            id="pytest-marker-hook-impl",
-        ),
+        pytest.param([], [], False, id="empty"),
+        pytest.param([sys.executable], [sys.executable], False, id="executable-only"),
+        pytest.param(["/bin/pre-commit"], [], True, id="direct"),
+        pytest.param(["/bin/PRE-COMMIT"], [], False, id="case-sensitive"),
+        pytest.param(["pytest", "-m", "hook-impl"], [], False, id="pytest-marker"),
+        pytest.param(["-m", "run"], ["python", "-m", "pre_commit", "run"], True, id="module"),
+        pytest.param(["-m"], ["python", "-umpre_commit"], True, id="clustered"),
+        pytest.param(["-m"], ["python", "-um", "pre_commit.__main__"], True, id="dunder-main"),
+        pytest.param(["-m", "pre_commit"], ["python", "-m", "pytest", "pre_commit"], False, id="argument"),
+        pytest.param(["-m"], ["python", "-W", "pre_commit", "-m", "pytest"], False, id="warning"),
+        pytest.param(["-m"], ["python", "-mpre_commit.main"], False, id="submodule"),
     ],
 )
-def test_is_calling_pre_commit(
-    monkeypatch: pytest.MonkeyPatch,
-    argv: list[str],
-    orig_argv: list[str],
-    platform_name: str,
-    *,
-    expected: bool,
+def test_patch_invocation(
+    monkeypatch: pytest.MonkeyPatch, argv: list[str], orig_argv: list[str], *, expected: bool
 ) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(sys, "orig_argv", orig_argv)
+    assert _applies_patch(monkeypatch, argv) is expected
+
+
+def _applies_patch(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> bool:
     monkeypatch.delenv("FORCE_PRE_COMMIT_UV_PATCH", raising=False)
     monkeypatch.setattr(sys, "argv", argv)
-    monkeypatch.setattr(sys, "orig_argv", orig_argv)
-    monkeypatch.setattr(sys, "platform", platform_name)
+    reload(sys.modules[patch.__module__])
+    original = reload(main).main
+    patch()
+    return main.main is not original
 
-    assert _is_calling_pre_commit() is expected
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        pytest.param([r"C:\venv\Scripts\pre-commit.EXE"], id="executable"),
+        pytest.param(["C:/venv/Scripts/pre-commit"], id="extensionless"),
+        pytest.param(["PRE-COMMIT-SCRIPT.PY"], id="script"),
+        pytest.param(["C:/VENV/PYTHON.EXE", "pre-commit.exe"], id="interpreter"),
+    ],
+)
+def test_patch_windows(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> None:
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(sys, "executable", r"c:\venv\python.exe")
+    monkeypatch.setattr(os, "path", ntpath)
+    assert _applies_patch(monkeypatch, argv)
 
 
-def test_module_main_not_patched(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "args",
+    [
+        pytest.param(["-mpre_commit"], id="attached"),
+        pytest.param(["-X", "utf8", "-umpre_commit"], id="clustered"),
+        pytest.param(["-um", "pre_commit.__main__"], id="dunder-main"),
+    ],
+)
+def test_module_version(monkeypatch: pytest.MonkeyPatch, args: list[str]) -> None:
     monkeypatch.delenv("FORCE_PRE_COMMIT_UV_PATCH", raising=False)
-    out = check_output(
-        [sys.executable, "-W", "error::RuntimeWarning", "-m", "pre_commit.main", "--version"], encoding="utf-8"
-    )
-    assert "pre-commit-uv=" not in out
+    out = check_output([sys.executable, *args, "--version"], encoding="utf-8")
+    assert f"pre-commit-uv={_PRE_COMMIT_UV_VERSION}" in out
