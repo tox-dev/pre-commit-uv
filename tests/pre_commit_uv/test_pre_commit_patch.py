@@ -10,7 +10,7 @@ from pathlib import Path
 from shutil import which
 from subprocess import check_call, check_output
 from textwrap import dedent
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 import pytest
 from pre_commit import main
@@ -19,6 +19,9 @@ from pre_commit.prefix import Prefix
 from uv import find_uv_bin
 
 from pre_commit_uv._pre_commit_patch import patch
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 _PRECOMMIT_FILE: Final[str] = ".pre-commit-config.yaml"
 _UV_VERSION: Final[str] = version("uv")
@@ -101,6 +104,19 @@ def test_install_seeds_pip(git_repo: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert env_dirs, "expected at least one hook environment"
     result = check_output([str(next((env_dirs[0] / "bin").glob("python*"))), "-c", "import pip"], encoding="utf-8")
     assert not result
+
+
+@pytest.mark.usefixtures("patched_pre_commit")
+def test_install_with_system_python(git_repo: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture) -> None:
+    monkeypatch.delenv("UV_PYTHON", raising=False)
+    monkeypatch.setenv("UV_SYSTEM_PYTHON", "1")
+    # A regression must not install the hook into the system interpreter.
+    install = mocker.patch("pre_commit.lang_base.setup_cmd", autospec=True)
+    python.install_environment(Prefix(str(git_repo)), _VERSION, ())
+    interpreter = Path(python.bin_dir(str(git_repo / f"py_env-{_VERSION}"))) / python.win_exe("python")
+    assert interpreter.is_file()
+    command = install.call_args.args[1]
+    assert command[command.index("--python") + 1] == str(interpreter)
 
 
 def test_install_into_hook_env_when_uv_python_is_a_path(git_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
