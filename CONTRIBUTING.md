@@ -39,6 +39,19 @@ version for a `feature` fragment, and a patch version for other categories. The 
 distribution, publishes it to PyPI through trusted publishing, then creates the GitHub Release from the tagged
 changelog. The workflow does not ask for a version string.
 
+## Build a wheel without an SBOM
+
+Wheels include a software bill of materials (SBOM) by default. If your distribution lacks
+[python-sbom](https://pypi.org/project/python-sbom/), set `PYTHON_SBOM_DISABLE=1` to skip generation.
+
+For `--no-isolation`, install [build](https://build.pypa.io/) and the packages listed under `build-system.requires` in
+`pyproject.toml`. You still need [python-sbom-backend](https://pypi.org/project/python-sbom-backend/) because it reads
+`PYTHON_SBOM_DISABLE`. From the unpacked source distribution, run
+
+```bash
+PYTHON_SBOM_DISABLE=1 python3 -m build --wheel --no-isolation
+```
+
 ## Tests
 
 Add a test for every new feature and bug fix. A change without a test needs a reason in the pull request description.
