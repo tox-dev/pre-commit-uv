@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ntpath
+import os
 import platform
 import sys
 from importlib import reload
@@ -328,3 +330,66 @@ def test_health_check_missing_version_info(tmp_path: Path, contents: str) -> Non
     prefix = _make_env(tmp_path, contents)
 
     assert python.health_check(prefix, _VERSION) == "created virtualenv's pyvenv.cfg is missing `version_info`"
+
+
+@pytest.mark.parametrize(
+    ("argv", "orig_argv", "expected"),
+    [
+        pytest.param([], [], False, id="empty"),
+        pytest.param([sys.executable], [sys.executable], False, id="executable-only"),
+        pytest.param(["/bin/pre-commit"], [], True, id="direct"),
+        pytest.param(["/bin/PRE-COMMIT"], [], False, id="case-sensitive"),
+        pytest.param(["pytest", "-m", "hook-impl"], [], False, id="pytest-marker"),
+        pytest.param(["-m", "run"], ["python", "-m", "pre_commit", "run"], True, id="module"),
+        pytest.param(["-m"], ["python", "-umpre_commit"], True, id="clustered"),
+        pytest.param(["-m"], ["python", "-um", "pre_commit.__main__"], True, id="dunder-main"),
+        pytest.param(["-m", "pre_commit"], ["python", "-m", "pytest", "pre_commit"], False, id="argument"),
+        pytest.param(["-m"], ["python", "-W", "pre_commit", "-m", "pytest"], False, id="warning"),
+        pytest.param(["-m"], ["python", "-mpre_commit.main"], False, id="submodule"),
+    ],
+)
+def test_patch_invocation(
+    monkeypatch: pytest.MonkeyPatch, argv: list[str], orig_argv: list[str], *, expected: bool
+) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(sys, "orig_argv", orig_argv)
+    assert _applies_patch(monkeypatch, argv) is expected
+
+
+def _applies_patch(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> bool:
+    monkeypatch.delenv("FORCE_PRE_COMMIT_UV_PATCH", raising=False)
+    monkeypatch.setattr(sys, "argv", argv)
+    reload(sys.modules[patch.__module__])
+    original = reload(main).main
+    patch()
+    return main.main is not original
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        pytest.param([r"C:\venv\Scripts\pre-commit.EXE"], id="executable"),
+        pytest.param(["C:/venv/Scripts/pre-commit"], id="extensionless"),
+        pytest.param(["PRE-COMMIT-SCRIPT.PY"], id="script"),
+        pytest.param(["C:/VENV/PYTHON.EXE", "pre-commit.exe"], id="interpreter"),
+    ],
+)
+def test_patch_windows(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> None:
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(sys, "executable", r"c:\venv\python.exe")
+    monkeypatch.setattr(os, "path", ntpath)
+    assert _applies_patch(monkeypatch, argv)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        pytest.param(["-mpre_commit"], id="attached"),
+        pytest.param(["-X", "utf8", "-umpre_commit"], id="clustered"),
+        pytest.param(["-um", "pre_commit.__main__"], id="dunder-main"),
+    ],
+)
+def test_module_version(monkeypatch: pytest.MonkeyPatch, args: list[str]) -> None:
+    monkeypatch.delenv("FORCE_PRE_COMMIT_UV_PATCH", raising=False)
+    out = check_output([sys.executable, *args, "--version"], encoding="utf-8")
+    assert f"pre-commit-uv={_PRE_COMMIT_UV_VERSION}" in out

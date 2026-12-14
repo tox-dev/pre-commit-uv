@@ -48,15 +48,17 @@ def _is_calling_pre_commit() -> bool:
         return True
     if not sys.argv or not sys.argv[0]:
         return False
-    # case when pre-commit is called via python -m pre_commit
-    if sys.argv[0] == "-m" and "-m" in sys.orig_argv and "pre_commit" in sys.orig_argv:
-        return True
-    calling = sys.argv[1] if sys.argv[0] == sys.executable and len(sys.argv) >= 1 else sys.argv[0]
-    # case when pre-commit is called directly
-    if os.path.split(calling)[1] == f"pre-commit{'.exe' if sys.platform == 'win32' else ''}":
-        return True
-    # case when pre-commit is called due to a git commit
-    return "-m" in sys.argv and "hook-impl" in sys.argv
+    if sys.argv[0] == "-m":
+        # At startup Python replaces the module name with "-m" and keeps its arguments intact.
+        target = sys.orig_argv[-len(sys.argv)]
+        return (target.partition("m")[2] if target.startswith("-") else target) in {"pre_commit", "pre_commit.__main__"}
+    calling = sys.argv[0]
+    if len(sys.argv) > 1 and os.path.normcase(calling) == os.path.normcase(sys.executable):
+        calling = sys.argv[1]
+    name = os.path.split(calling)[1]
+    if sys.platform == "win32":
+        return name.lower() in {"pre-commit", "pre-commit.exe", "pre-commit-script.py"}
+    return name == "pre-commit"
 
 
 def _new_main(argv: Sequence[str] | None = None) -> int:
