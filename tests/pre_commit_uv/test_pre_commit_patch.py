@@ -74,6 +74,15 @@ def test_call_as_module() -> None:
     )
 
 
+def test_install_with_system_python(git_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("UV_PYTHON", raising=False)
+    monkeypatch.setenv("UV_SYSTEM_PYTHON", "1")
+    result = check_output([sys.executable, "-mpre_commit", "install-hooks"], encoding="utf-8")
+    assert f"Using pre-commit with uv {_UV_VERSION} via pre-commit-uv {_PRE_COMMIT_UV_VERSION}" in result
+    (hook_env,) = (git_repo / "store").rglob("py_env-*")
+    assert (Path(python.bin_dir(str(hook_env))) / python.win_exe("pyproject-fmt")).exists()
+
+
 def test_install(git_repo: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FORCE_PRE_COMMIT_UV_PATCH", "1")
 
