@@ -2,6 +2,17 @@
 
 <!-- towncrier release notes start -->
 
+<a name="release-4-4-7"></a>
+
+## 4.4.7 (2026-12-15)
+
+<a name="release-4-4-7-packaging"></a>
+
+### Packaging
+
+- Distribution packagers can set `PYTHON_SBOM_DISABLE=1` to build wheels without installing `python-sbom`
+  ([#249](https://github.com/tox-dev/pre-commit-uv/pull/249)) by [@gaborbernat](https://github.com/gaborbernat).
+
 <a name="release-4-4-6"></a>
 
 ## 4.4.6 (2026-12-14)
