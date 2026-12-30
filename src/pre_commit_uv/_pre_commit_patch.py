@@ -87,8 +87,7 @@ def _new_main(argv: Sequence[str] | None = None) -> int:
         uv = _uv()
         # norm_version returns None both for the default version and for an explicit version matching this
         # interpreter; only the default may follow UV_PYTHON, an explicit pin must keep this interpreter
-        normalized = python.norm_version(version)
-        if normalized is not None:
+        if (normalized := python.norm_version(version)) is not None:
             py = normalized
         elif version == "default":
             py = os.environ.get("UV_PYTHON") or sys.executable
