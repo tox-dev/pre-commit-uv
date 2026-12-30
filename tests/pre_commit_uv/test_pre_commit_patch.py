@@ -224,6 +224,54 @@ def test_install_with_uv_config_raises_error(
         main.main(["install-hooks", "-c", str(git_repo / _PRECOMMIT_FILE)])
 
 
+@pytest.mark.usefixtures("patched_pre_commit")
+@pytest.mark.parametrize(
+    ("version", "uv_python", "expected"),
+    [
+        # an explicit pin matching this interpreter must not follow UV_PYTHON
+        pytest.param(f"python{_MAJOR_MINOR}", "/other/python", sys.executable, id="explicit-matching"),
+        pytest.param("python", "/other/python", sys.executable, id="explicit-generic"),
+        # only the default version follows UV_PYTHON
+        pytest.param(_VERSION, "/other/python", "/other/python", id="default-uv-python"),
+        pytest.param(_VERSION, None, sys.executable, id="default-no-uv-python"),
+        pytest.param(_VERSION, "", sys.executable, id="default-empty-uv-python"),
+        pytest.param("/opt/python/bin/python", "/other/python", "/opt/python/bin/python", id="explicit-path"),
+    ],
+)
+def test_install_interpreter_choice(
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    *,
+    version: str,
+    uv_python: str | None,
+    expected: str,
+) -> None:
+    if uv_python is None:
+        monkeypatch.delenv("UV_PYTHON", raising=False)
+    else:
+        monkeypatch.setenv("UV_PYTHON", uv_python)
+    mocker.patch("pre_commit.git.get_root", return_value=".")
+    venv_cmd = mocker.patch("pre_commit.util.cmd_output_b")
+    mocker.patch("pre_commit.lang_base.setup_cmd")
+
+    python.install_environment(Prefix("."), version, ())
+
+    command = venv_cmd.call_args.args
+    assert command[command.index("-p") + 1] == expected
+
+
+@pytest.mark.usefixtures("patched_pre_commit")
+@pytest.mark.parametrize("uv_python", [pytest.param("/other/python", id="set"), pytest.param("", id="empty")])
+def test_get_default_version_keeps_default_marker(
+    monkeypatch: pytest.MonkeyPatch,
+    uv_python: str,
+) -> None:
+    monkeypatch.setenv("UV_PYTHON", uv_python)
+
+    # with UV_PYTHON set the marker survives so install can tell default from an explicit pin
+    assert (python.get_default_version() == _VERSION) is bool(uv_python)
+
+
 @pytest.fixture
 def patched_pre_commit(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FORCE_PRE_COMMIT_UV_PATCH", "1")
