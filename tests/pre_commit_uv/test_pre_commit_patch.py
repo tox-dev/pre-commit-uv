@@ -224,13 +224,6 @@ def test_install_with_uv_config_raises_error(
         main.main(["install-hooks", "-c", str(git_repo / _PRECOMMIT_FILE)])
 
 
-def _set_uv_python(monkeypatch: pytest.MonkeyPatch, uv_python: str | None) -> None:
-    if uv_python is None:
-        monkeypatch.delenv("UV_PYTHON", raising=False)
-    else:
-        monkeypatch.setenv("UV_PYTHON", uv_python)
-
-
 @pytest.mark.usefixtures("patched_pre_commit")
 @pytest.mark.parametrize(
     ("version", "uv_python", "expected"),
@@ -262,6 +255,13 @@ def test_install_interpreter_choice(
 
     command = venv_cmd.call_args.args
     assert command[command.index("-p") + 1] == expected
+
+
+def _set_uv_python(monkeypatch: pytest.MonkeyPatch, uv_python: str | None) -> None:
+    if uv_python is None:
+        monkeypatch.delenv("UV_PYTHON", raising=False)
+    else:
+        monkeypatch.setenv("UV_PYTHON", uv_python)
 
 
 @pytest.mark.usefixtures("patched_pre_commit")
