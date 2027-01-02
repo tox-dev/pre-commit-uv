@@ -19,11 +19,13 @@ if TYPE_CHECKING:
     from pre_commit.prefix import Prefix
 
     class _PatchablePython(Protocol):
+        get_default_version: Callable[[], str]
         install_environment: Callable[[Prefix, str, Sequence[str]], None]
         health_check: Callable[[Prefix, str], str | None]
 
 
 _ORIGINAL_MAIN = None
+_ORIGINAL_GET_DEFAULT_VERSION = None
 
 
 def patch() -> None:
@@ -83,7 +85,14 @@ def _new_main(argv: Sequence[str] | None = None) -> int:
         logger = logging.getLogger("pre_commit")
         logger.info("Using pre-commit with uv %s via pre-commit-uv %s", uv_version(), self_version())
         uv = _uv()
-        py = python.norm_version(version) or os.environ.get("UV_PYTHON", sys.executable)
+        # norm_version returns None both for the default version and for an explicit version matching this
+        # interpreter; only the default may follow UV_PYTHON, an explicit pin must keep this interpreter
+        if (normalized := python.norm_version(version)) is not None:
+            py = normalized
+        elif version == "default":
+            py = os.environ.get("UV_PYTHON") or sys.executable
+        else:
+            py = sys.executable
         env_dir = environment_dir(prefix, python.ENVIRONMENT_DIR, version)
         venv_cmd = [
             uv,
@@ -132,11 +141,25 @@ def _new_main(argv: Sequence[str] | None = None) -> int:
 
         return version("uv")
 
+    global _ORIGINAL_GET_DEFAULT_VERSION  # ruff:ignore[global-statement] captured once, before the patch is installed
+    if _ORIGINAL_GET_DEFAULT_VERSION is None:
+        _ORIGINAL_GET_DEFAULT_VERSION = python.get_default_version
     patched = cast("_PatchablePython", python)
+    patched.get_default_version = _get_default_version
     patched.install_environment = _install_environment
     patched.health_check = _health_check
     assert _ORIGINAL_MAIN is not None  # ruff:ignore[assert] patch sets _ORIGINAL_MAIN before installing _new_main
     return _ORIGINAL_MAIN(argv)
+
+
+def _get_default_version() -> str:
+    # pre-commit resolves the default version before install_environment runs, which would make it
+    # indistinguishable from an explicit pin of the same version; keep the "default" marker when UV_PYTHON
+    # is set so that only the default version follows it
+    if os.environ.get("UV_PYTHON"):
+        return "default"
+    assert _ORIGINAL_GET_DEFAULT_VERSION is not None  # ruff:ignore[assert] set before _get_default_version is installed
+    return _ORIGINAL_GET_DEFAULT_VERSION()
 
 
 def _health_check(prefix: Prefix, version: str) -> str | None:
